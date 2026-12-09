@@ -12,4 +12,8 @@ class Alojamiento extends Model
     {
         return $this->belongsTo(User::class);
     }
+	public function reservas()
+{
+    	return $this->hasMany(Reserva::class);
+}
 }

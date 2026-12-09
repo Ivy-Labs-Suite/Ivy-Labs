@@ -15,6 +15,9 @@
               		<x-nav-link :href="route('alojamientos.index')" :active="request()->routeIs('alojamientos.*')">
   			  Alojamientos
 			</x-nav-link>
+			<x-nav-link :href="route('reservas.index')" :active="request()->routeIs('reservas.*')">
+  			  Reservas
+			</x-nav-link>
                 </div>
             </div>
 
