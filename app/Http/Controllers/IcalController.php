@@ -9,43 +9,92 @@ use Illuminate\Support\Facades\Http;
 
 class IcalController extends Controller
 {
+    // Un evento de más noches que esto se considera bloqueo, no reserva
+    private const NOCHES_MAXIMAS_RESERVA = 30;
+
     public function importar(Request $request, Alojamiento $alojamiento)
     {
         abort_unless($alojamiento->user_id === $request->user()->id, 403);
 
-        if (! $alojamiento->url_ical) {
-            return back()->with('status', 'Este alojamiento no tiene URL iCal.');
+        $calendarios = $alojamiento->calendarios;
+
+        if ($calendarios->isEmpty()) {
+            return back()->with('status', 'Este alojamiento no tiene calendarios.');
         }
 
-        try {
-            $respuesta = Http::timeout(15)->get($alojamiento->url_ical);
-        } catch (\Throwable $e) {
-            return back()->with('status', 'No se pudo conectar con la URL iCal.');
-        }
+        $reservasNuevas = 0;
+        $bloqueosNuevos = 0;
+        $reclasificados = 0;
+        $fallidos = [];
 
-        if (! $respuesta->successful()) {
-            return back()->with('status', 'La URL iCal devolvió un error.');
-        }
+        foreach ($calendarios as $calendario) {
+            try {
+                $respuesta = Http::timeout(15)->get($calendario->url);
+            } catch (\Throwable $e) {
+                $fallidos[] = ucfirst($calendario->plataforma);
+                continue;
+            }
 
-        $creadas = 0;
+            if (! $respuesta->successful()) {
+                $fallidos[] = ucfirst($calendario->plataforma);
+                continue;
+            }
 
-        foreach ($this->leerEventos($respuesta->body()) as $evento) {
-            $reserva = $alojamiento->reservas()->firstOrCreate(
-                ['uid_ical' => $evento['uid']],
-                [
-                    'nombre_huesped' => 'Pendiente de datos',
+            foreach ($this->leerEventos($respuesta->body()) as $evento) {
+                $tipo = $this->clasificar($evento, $calendario->plataforma);
+                $existente = $alojamiento->reservas()->where('uid_ical', $evento['uid'])->first();
+
+                if ($existente) {
+                    if ($existente->origen !== 'manual' && $existente->tipo !== $tipo) {
+                        $cambios = ['tipo' => $tipo];
+                        if ($tipo === 'bloqueo' && $existente->nombre_huesped === 'Pendiente de datos') {
+                            $cambios['nombre_huesped'] = 'Bloqueo';
+                        }
+                        $existente->update($cambios);
+                        $reclasificados++;
+                    }
+                    continue;
+                }
+
+                $alojamiento->reservas()->create([
+                    'uid_ical' => $evento['uid'],
+                    'nombre_huesped' => $tipo === 'bloqueo' ? 'Bloqueo' : 'Pendiente de datos',
                     'fecha_entrada' => $evento['inicio'],
                     'fecha_salida' => $evento['fin'],
-                    'origen' => 'ical',
-                ]
-            );
+                    'origen' => $calendario->plataforma,
+                    'tipo' => $tipo,
+                ]);
 
-            if ($reserva->wasRecentlyCreated) {
-                $creadas++;
+                $tipo === 'bloqueo' ? $bloqueosNuevos++ : $reservasNuevas++;
             }
         }
 
-        return back()->with('status', "Importación terminada: $creadas reservas nuevas.");
+        $mensaje = "Importación terminada: $reservasNuevas reservas y $bloqueosNuevos bloqueos nuevos";
+        if ($reclasificados > 0) {
+            $mensaje .= ", $reclasificados reclasificados";
+        }
+        $mensaje .= '.';
+        if ($fallidos) {
+            $mensaje .= ' No se pudo leer: ' . implode(', ', $fallidos) . '.';
+        }
+
+        return back()->with('status', $mensaje);
+    }
+
+    private function clasificar(array $evento, string $plataforma): string
+    {
+        $noches = abs(Carbon::parse($evento['inicio'])->diffInDays(Carbon::parse($evento['fin'])));
+
+        if ($noches > self::NOCHES_MAXIMAS_RESERVA) {
+            return 'bloqueo';
+        }
+
+        // Airbnb marca los bloqueos con "Not available"; Booking no distingue
+        if ($plataforma === 'airbnb' && stripos($evento['resumen'] ?? '', 'not available') !== false) {
+            return 'bloqueo';
+        }
+
+        return 'reserva';
     }
 
     private function leerEventos(string $contenido): array
@@ -68,6 +117,7 @@ class IcalController extends Controller
             try {
                 $eventos[] = [
                     'uid' => $uid,
+                    'resumen' => $this->valor($bloque, 'SUMMARY'),
                     'inicio' => Carbon::parse(substr($inicio, 0, 8))->toDateString(),
                     'fin' => Carbon::parse(substr($fin, 0, 8))->toDateString(),
                 ];

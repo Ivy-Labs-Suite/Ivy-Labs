@@ -9,7 +9,7 @@ class AlojamientoController extends Controller
 {
     public function index(Request $request)
     {
-        $alojamientos = $request->user()->alojamientos()->latest()->get();
+        $alojamientos = $request->user()->alojamientos()->with('calendarios')->latest()->get();
         return view('alojamientos.index', compact('alojamientos'));
     }
 
@@ -50,7 +50,7 @@ class AlojamientoController extends Controller
             'nombre' => ['required', 'string', 'max:255'],
             'direccion' => ['nullable', 'string', 'max:255'],
             'ciudad' => ['required', 'string', 'max:255'],
-            'url_ical' => ['nullable', 'url', 'max:2000'],
+            
         ]);
     }
 

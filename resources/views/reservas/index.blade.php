@@ -16,7 +16,12 @@
                     @forelse ($a->reservas as $r)
                         <div class="flex justify-between items-center py-3 border-b last:border-0">
                             <div>
-                                <div class="font-medium">{{ $r->nombre_huesped }}</div>
+                                <div class="font-medium">
+                                    {{ $r->nombre_huesped }}
+                                    @if ($r->tipo === 'bloqueo')
+                                      <span class="ml-2 text-xs bg-gray-200 text-gray-700 px-2 py-0.5 rounded">Bloqueo</span>
+                                     @endif
+                                    </div>
                                 <div class="text-sm text-gray-600">
                                     {{ $r->fecha_entrada->format('d/m/Y') }} → {{ $r->fecha_salida->format('d/m/Y') }}
                                     · {{ $r->origen }}

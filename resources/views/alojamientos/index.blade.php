@@ -18,11 +18,12 @@
                             <div class="text-sm text-gray-600">{{ $a->direccion }} {{ $a->ciudad }}</div>
                         </div>
                         <div class="flex items-center gap-4">
-                            @if ($a->url_ical)
+                           <a href="{{ route('alojamientos.calendarios.index', $a) }}" class="text-sm text-gray-700 underline">Calendarios</a>
+                            @if ($a->calendarios->isNotEmpty())
                          <form method="POST" action="{{ route('alojamientos.importar', $a) }}">
-                              @csrf
-                          <button class="text-sm text-green-700 underline">Importar iCal</button>
-                            </form>
+                           @csrf
+                         <button class="text-sm text-green-700 underline">Importar</button>
+                        </form>
                             @endif
                             <a href="{{ route('alojamientos.edit', $a) }}" class="text-sm text-indigo-600 underline">Editar</a>
                             <form method="POST" action="{{ route('alojamientos.destroy', $a) }}" onsubmit="return confirm('¿Eliminar este alojamiento?')">

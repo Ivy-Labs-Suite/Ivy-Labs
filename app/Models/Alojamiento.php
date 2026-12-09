@@ -16,4 +16,10 @@ class Alojamiento extends Model
 {
     	return $this->hasMany(Reserva::class);
 }
+
+public function calendarios()
+
+{
+    return $this->hasMany(Calendario::class);
+}
 }
