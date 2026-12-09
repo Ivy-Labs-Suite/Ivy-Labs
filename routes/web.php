@@ -4,6 +4,7 @@ use App\Http\Controllers\AlojamientoController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ReservaController;
+use App\Http\Controllers\IcalController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -20,6 +21,7 @@ Route::middleware('auth')->group(function () {
 
     Route::resource('alojamientos', AlojamientoController::class)->except(['show']);
     Route::resource('reservas', ReservaController::class)->only(['index', 'create', 'store', 'destroy']);
+    Route::post('alojamientos/{alojamiento}/importar-ical', [IcalController::class, 'importar'])->name('alojamientos.importar');
 });
 
 require __DIR__.'/auth.php';
